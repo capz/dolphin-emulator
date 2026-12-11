@@ -136,6 +136,7 @@ const Info<ExpansionInterface::EXIDeviceType> MAIN_SLOT_B{{System::Main, "Core",
                                                           ExpansionInterface::EXIDeviceType::None};
 const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_1{
     {System::Main, "Core", "SerialPort1"}, ExpansionInterface::EXIDeviceType::None};
+const Info<std::string> MAIN_SD2SP2_IMAGE{{System::Main, "Core", "SD2SP2Image"}, ""};
 const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_2{
     {System::Main, "Core", "SerialPort2"}, ExpansionInterface::EXIDeviceType::None};
 

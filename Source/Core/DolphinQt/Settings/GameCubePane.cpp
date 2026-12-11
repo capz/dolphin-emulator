@@ -54,7 +54,8 @@
 #include "DolphinQt/Settings/TriforcePane.h"
 
 constexpr std::initializer_list<ExpansionInterface::Slot> GUI_SLOTS = {
-    ExpansionInterface::Slot::A, ExpansionInterface::Slot::B, ExpansionInterface::Slot::SP1};
+    ExpansionInterface::Slot::A, ExpansionInterface::Slot::B, ExpansionInterface::Slot::SP1,
+    ExpansionInterface::Slot::SP2};
 
 GameCubePane::GameCubePane(MainWindow* main_window)
 {
@@ -162,6 +163,10 @@ void GameCubePane::CreateWidgets()
                                                           static_cast<int>(device));
   }
 
+  for (const auto device : {EXIDeviceType::None, EXIDeviceType::AD16, EXIDeviceType::SD2SP2})
+    m_slot_combos[ExpansionInterface::Slot::SP2]->addItem(tr(fmt::format("{:n}", device).c_str()),
+                                                          static_cast<int>(device));
+
   {
     int row = 0;
     device_layout->addWidget(new QLabel(tr("Slot A:")), row, 0);
@@ -195,6 +200,11 @@ void GameCubePane::CreateWidgets()
     device_layout->addWidget(new QLabel(tr("SP1:")), row, 0);
     device_layout->addWidget(m_slot_combos[ExpansionInterface::Slot::SP1], row, 1);
     device_layout->addWidget(m_slot_buttons[ExpansionInterface::Slot::SP1], row, 2);
+
+    ++row;
+    device_layout->addWidget(new QLabel(tr("Serial Port 2:")), row, 0);
+    device_layout->addWidget(m_slot_combos[ExpansionInterface::Slot::SP2], row, 1);
+    device_layout->addWidget(m_slot_buttons[ExpansionInterface::Slot::SP2], row, 2);
   }
 
 #ifdef HAS_LIBMGBA
@@ -360,7 +370,7 @@ void GameCubePane::UpdateButton(ExpansionInterface::Slot slot)
                  device == ExpansionInterface::EXIDeviceType::Baseboard;
     break;
   case ExpansionInterface::Slot::SP2:
-    has_config = false;
+    has_config = device == ExpansionInterface::EXIDeviceType::SD2SP2;
     break;
   }
 
@@ -376,6 +386,20 @@ void GameCubePane::OnConfigPressed(ExpansionInterface::Slot slot)
   {
   case ExpansionInterface::EXIDeviceType::MemoryCard:
     BrowseMemcard(slot);
+    break;
+  case ExpansionInterface::EXIDeviceType::SD2SP2:
+  {
+    const QString path = DolphinFileDialog::getOpenFileName(
+        this, tr("Select SD2SP2 Image"), QString::fromStdString(Config::Get(Config::MAIN_SD2SP2_IMAGE)),
+        tr("SD Card Images (*.raw *.img);;All Files (*)"));
+    if (!path.isEmpty())
+    {
+      Config::SetBaseOrCurrent(Config::MAIN_SD2SP2_IMAGE, path.toStdString());
+      auto& system = Core::System::GetInstance();
+      if (Core::IsRunning(system))
+        system.GetExpansionInterface().ChangeDevice(slot, device);
+    }
+  }
     return;
   case ExpansionInterface::EXIDeviceType::MemoryCardFolder:
     BrowseGCIFolder(slot);

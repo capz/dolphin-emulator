@@ -15,6 +15,7 @@
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
 #include "Core/HW/EXI/EXI_DeviceMemoryCard.h"
 #include "Core/HW/EXI/EXI_DeviceModem.h"
+#include "Core/HW/EXI/EXI_DeviceSD2SP2.h"
 #include "Core/HW/Memmap.h"
 #include "Core/System.h"
 
@@ -130,6 +131,10 @@ std::unique_ptr<IEXIDevice> EXIDevice_Create(Core::System& system, const EXIDevi
   }
   case EXIDeviceType::MaskROM:
     result = std::make_unique<CEXIIPL>(system);
+    break;
+
+  case EXIDeviceType::SD2SP2:
+    result = std::make_unique<CEXISD2SP2>(system);
     break;
 
   case EXIDeviceType::AD16:
