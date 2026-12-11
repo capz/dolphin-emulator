@@ -106,6 +106,12 @@ void CEXIChannel::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                    if (m_control.TSTART)
                    {
                      IEXIDevice* device = GetDevice(m_status.CHIP_SELECT);
+                     // SD2SP2 2.0 allows reads on EXI2 while all chip selects are inactive.
+                     if (m_channel_id == 2 && m_status.CHIP_SELECT == 0 &&
+                         m_control.RW == EXI_READ && m_devices[0]->m_device_type == EXIDeviceType::SD2SP2)
+                     {
+                       device = m_devices[0].get();
+                     }
                      if (device == nullptr)
                        return;
 

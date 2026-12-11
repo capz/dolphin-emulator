@@ -53,6 +53,7 @@ public:
 
   void DoState(PointerWrap& p) override
   {
+    p.Do(m_crc_enabled);
     p.Do(m_idle);
     p.Do(m_app);
     p.Do(m_command);
@@ -66,6 +67,18 @@ public:
 
 private:
   enum class Mode { None, ReadMultiple, WriteSingle, WriteMultiple };
+
+  static u8 CRC7Byte(std::span<const u8> data)
+  {
+    u8 crc = 0;
+    for (u8 byte : data)
+    {
+      crc ^= byte;
+      for (int bit = 0; bit < 8; ++bit)
+        crc = (crc << 1) ^ ((crc & 0x80) ? 0x12 : 0);
+    }
+    return crc | 1;
+  }
 
   static u16 CRC16(std::span<const u8> data)
   {
@@ -115,9 +128,17 @@ private:
     m_reply.clear();
     m_reply.push_back(m_idle ? 1 : 0);
 
+    if ((m_crc_enabled || cmd == 0 || cmd == 8) &&
+        CRC7Byte(std::span(m_command).first<5>()) != m_command.back())
+    {
+      m_reply.front() |= 0x08;
+      return;
+    }
+
     switch (cmd)
     {
     case 0:
+      m_crc_enabled = false;
       m_idle = true;
       m_mode = Mode::None;
       m_write_pos = -1;
@@ -138,6 +159,9 @@ private:
         m_reply.front() = 0;
       }
       break;
+    case 59:
+      m_crc_enabled = (arg & 1) != 0;
+      break;
     case 58:
       m_reply.insert(m_reply.end(), {static_cast<u8>(m_idle ? 0 : 0xc0), 0xff, 0x80, 0});
       break;
@@ -148,19 +172,12 @@ private:
       if (cmd == 9)
       {
         const u32 capacity = static_cast<u32>(m_sectors / 1024 - 1);
-        reg = {0x40, 0x0e, 0, 0x32, 0x5b, 0x59, 0, static_cast<u8>(capacity >> 16),
+        reg = {0x40, 0x0e, 0, 0x32, 0x1b, 0x59, 0, static_cast<u8>(capacity >> 16),
                static_cast<u8>(capacity >> 8), static_cast<u8>(capacity), 0x7f, 0x80, 0x0a, 0x40};
       }
       else
         reg = {1, 'D', 'L', 'S', 'D', '2', 'S', 'P', 0x10, 0, 0, 0, 1, 1, 0x81};
-      u8 crc = 0;
-      for (size_t i = 0; i < 15; ++i)
-      {
-        crc ^= reg[i];
-        for (int bit = 0; bit < 8; ++bit)
-          crc = (crc << 1) ^ ((crc & 0x80) ? 0x12 : 0);
-      }
-      reg.back() = crc | 1;
+      reg.back() = CRC7Byte(std::span(reg).first<15>());
       QueueData(reg);
       break;
     }
@@ -170,6 +187,9 @@ private:
       break;
     case 13:
       m_reply.push_back(0);
+      if (app)
+        QueueData(std::array<u8, 64>{});
+
       break;
     case 16:
       if (arg != 512)
@@ -213,6 +233,13 @@ private:
       m_write[m_write_pos++] = input;
       if (m_write_pos == static_cast<int>(m_write.size()))
       {
+        const u16 received_crc = (u16(m_write[512]) << 8) | m_write[513];
+        if (m_crc_enabled && CRC16(std::span(m_write).first<512>()) != received_crc)
+        {
+          m_reply.push_back(0x0b);
+          m_write_pos = -1;
+          return;
+        }
         const bool ok = SeekSector() && m_image.WriteBytes(m_write.data(), 512) && m_image.Flush();
         m_reply.push_back(ok ? 0x05 : 0x0d);
         m_reply.push_back(0);
@@ -254,6 +281,7 @@ private:
   u64 m_sectors = 0;
   u64 m_sector = 0;
   Mode m_mode = Mode::None;
+  bool m_crc_enabled = false;
   bool m_idle = true;
   bool m_app = false;
   std::array<u8, 6> m_command{};
