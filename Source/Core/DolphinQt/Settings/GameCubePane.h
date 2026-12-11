@@ -65,8 +65,8 @@ private:
   ConfigBool* m_skip_main_menu;
   ConfigChoice* m_language_combo;
 
-  Common::EnumMap<QPushButton*, ExpansionInterface::Slot::SP1> m_slot_buttons;
-  Common::EnumMap<QComboBox*, ExpansionInterface::Slot::SP1> m_slot_combos;
+  Common::EnumMap<QPushButton*, ExpansionInterface::Slot::SP2> m_slot_buttons;
+  Common::EnumMap<QComboBox*, ExpansionInterface::Slot::SP2> m_slot_combos;
 
   Common::EnumMap<QHBoxLayout*, ExpansionInterface::MAX_MEMCARD_SLOT> m_memcard_path_layouts;
   Common::EnumMap<QLabel*, ExpansionInterface::MAX_MEMCARD_SLOT> m_memcard_path_labels;

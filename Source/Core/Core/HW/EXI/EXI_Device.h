@@ -41,6 +41,7 @@ enum class EXIDeviceType : int
   EthernetBuiltIn,
   ModemTapServer,
   EthernetIPC,
+  SD2SP2,
   None = 0xFF
 };
 
@@ -87,7 +88,7 @@ std::unique_ptr<IEXIDevice> EXIDevice_Create(Core::System& system, EXIDeviceType
 
 template <>
 struct fmt::formatter<ExpansionInterface::EXIDeviceType>
-    : EnumFormatter<ExpansionInterface::EXIDeviceType::EthernetIPC>
+    : EnumFormatter<ExpansionInterface::EXIDeviceType::SD2SP2>
 {
   static constexpr array_type names = {
       _trans("Dummy"),
@@ -106,6 +107,7 @@ struct fmt::formatter<ExpansionInterface::EXIDeviceType>
       _trans("Broadband Adapter (HLE)"),
       _trans("Modem Adapter (tapserver)"),
       _trans("Broadband Adapter (IPC)"),
+      _trans("SD2SP2"),
   };
 
   constexpr formatter() : EnumFormatter(names) {}
