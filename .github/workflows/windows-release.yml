@@ -25,9 +25,67 @@ jobs:
           7z t "$env:RUNNER_TEMP/Dolphin-Windows-x64.zip"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive "$env:RUNNER_TEMP/Dolphin-Windows-x64.zip" "$env:RUNNER_TEMP/check"
-          foreach ($item in 'Dolphin.exe','Sys/GameSettings','Qt6Core.dll') {
+          foreach ($item in 'Dolphin.exe','Sys/GameSettings') {
             if (!(Test-Path "$env:RUNNER_TEMP/check/$item")) { throw "Missing $item" }
           }
+          Get-FileHash "$env:RUNNER_TEMP/Dolphin-Windows-x64.zip" -Algorithm SHA256
+      - name: Validate Qt runtime dependencies and start the extracted executable
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'check'
+          $exe = Join-Path $root 'Dolphin.exe'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin -or !(Test-Path $dumpbin)) { throw 'MSVC dumpbin not found' }
+
+          function Get-QtImports([string] $binary) {
+            $imports = & $dumpbin /DEPENDENTS $binary
+            if ($LASTEXITCODE) { throw "dumpbin failed for $binary" }
+            $imports | ForEach-Object { Write-Host $_ }
+            foreach ($line in $imports) {
+              if ($line -match '^\s*(Qt6[^\s]+\.dll)\s*$') { $Matches[1] }
+            }
+          }
+
+          $qtImports = @(Get-QtImports $exe)
+          if ($qtImports.Count -eq 0) {
+            Write-Host 'No Qt DLL imports: bundled static Qt does not need loose Qt DLLs.'
+          } else {
+            $plugin = Join-Path $root 'platforms/qwindows.dll'
+            if (!(Test-Path $plugin -PathType Leaf)) { throw 'Missing platforms/qwindows.dll' }
+            $pending = @($qtImports) + @(Get-QtImports $plugin)
+            $checked = @{}
+            while ($pending.Count -gt 0) {
+              $dll = $pending[0]
+              $pending = @($pending | Select-Object -Skip 1)
+              if ($checked.ContainsKey($dll)) { continue }
+              $checked[$dll] = $true
+              $binary = Join-Path $root $dll
+              if (!(Test-Path $binary -PathType Leaf)) { throw "Missing imported Qt runtime: $dll" }
+              $pending += @(Get-QtImports $binary)
+            }
+          }
+
+          # Dolphin constructs QApplication before handling --version, so this
+          # exercises the real Windows Qt platform startup without loading a game.
+          # Exclude runner/build Qt and other development DLLs from the search path.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Get-ChildItem Env: | Where-Object { $_.Name -match '^(QT_|QML)' } | ForEach-Object {
+            Remove-Item "Env:$($_.Name)"
+          }
+          $env:QT_QPA_PLATFORM = 'windows'
+          $stdout = Join-Path $env:RUNNER_TEMP 'dolphin-version.stdout'
+          $stderr = Join-Path $env:RUNNER_TEMP 'dolphin-version.stderr'
+          $process = Start-Process -FilePath $exe -ArgumentList '--version' -WorkingDirectory $root -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          if (!$process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Get-Content $stderr -ErrorAction SilentlyContinue
+            throw 'Dolphin --version timed out'
+          }
+          $version = Get-Content $stdout -Raw
+          Write-Host $version
+          Get-Content $stderr
+          if ($process.ExitCode -ne 0) { throw "Dolphin exited with code $($process.ExitCode)" }
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'Dolphin did not return a version' }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
